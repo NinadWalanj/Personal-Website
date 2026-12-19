@@ -1,0 +1,149 @@
+:root {
+  --ground: #141A26;
+  --text: #EFE9DF;
+  --icon: #CFC9BF;
+  --muted: #9AA3B5;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --sans: 'Instrument Sans', system-ui, sans-serif;
+}
+
+html {
+  background: var(--ground);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh; /* keeps the footer above mobile browser toolbars */
+  margin: 0;
+  padding: clamp(1.5rem, 1rem + 2.5vw, 3.5rem) clamp(1.5rem, 0.5rem + 4.5vw, 5rem);
+  background: var(--ground);
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Header */
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.name {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(1.2rem, 1.1505rem + 0.2032vw, 1.3333rem);
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.social {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0 -10px 0 0; /* lines the last icon up with the page edge */
+  padding: 0;
+  list-style: none;
+}
+
+.social a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--icon);
+  text-decoration: none;
+}
+
+.social a:hover {
+  color: var(--text);
+}
+
+.social a:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.social svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Greeting */
+
+main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(3rem, 2.0714rem + 3.8095vw, 5.5rem);
+  font-weight: 400;
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+}
+
+h1 > span {
+  display: block;
+  text-wrap: balance;
+  animation: line-in 700ms cubic-bezier(0, 0, 0.3, 1) both;
+}
+
+h1 > span + span {
+  animation-name: line-in-later;
+  animation-delay: 350ms;
+}
+
+/* Starts just above 0 so browsers count the first line as painted right away. */
+@keyframes line-in {
+  from { opacity: 0.01; transform: translateY(1rem); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes line-in-later {
+  from { opacity: 0; transform: translateY(1rem); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  h1 > span,
+  h1 > span + span {
+    animation: none;
+  }
+}
+
+/* Footer */
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 44px;
+}
+
+footer p {
+  margin: 0;
+  color: var(--muted);
+  font-size: clamp(0.75rem, 0.8643rem - 0.127vw, 0.8333rem);
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}

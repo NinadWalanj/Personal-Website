@@ -112,6 +112,16 @@ h1 > span + span {
   animation-delay: 350ms;
 }
 
+.status {
+  max-width: clamp(15rem, 10.357rem + 19.0475vw, 27.5rem);
+  margin: clamp(1.25rem, 0.8786rem + 1.5238vw, 2.25rem) auto 0;
+  color: var(--muted);
+  font-size: clamp(1.2rem, 1.1505rem + 0.2032vw, 1.3333rem);
+  line-height: 1.5;
+  text-wrap: balance;
+  animation: line-in-later 700ms cubic-bezier(0, 0, 0.3, 1) 1050ms both;
+}
+
 /* Starts just above 0 so browsers count the first line as painted right away. */
 @keyframes line-in {
   from { opacity: 0.01; transform: translateY(1rem); }
@@ -125,7 +135,8 @@ h1 > span + span {
 
 @media (prefers-reduced-motion: reduce) {
   h1 > span,
-  h1 > span + span {
+  h1 > span + span,
+  .status {
     animation: none;
   }
 }

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ninad Walanj</title>
-  <meta name="description" content="Hi, I’m Ninad. Glad you found your way here. Based in New York.">
+  <meta name="description" content="Software engineer based in New York.">
   <meta name="theme-color" content="#141A26">
   <link rel="canonical" href="https://ninadwalanj.netlify.app/">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -16,12 +16,12 @@
   <meta property="og:url" content="https://ninadwalanj.netlify.app/">
   <meta property="og:site_name" content="Ninad Walanj">
   <meta property="og:title" content="Ninad Walanj">
-  <meta property="og:description" content="Hi, I’m Ninad. Glad you found your way here.">
-  <meta property="og:image" content="https://ninadwalanj.netlify.app/link-preview.png">
+  <meta property="og:description" content="Software engineer based in New York.">
+  <meta property="og:image" content="https://ninadwalanj.netlify.app/link_preview.png?v=2">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Ninad Walanj. Hi, I’m Ninad. Glad you found your way here. Based in New York.">
+  <meta property="og:image:alt" content="Ninad Walanj. Software engineer based in New York.">
   <meta name="twitter:card" content="summary_large_image">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -30,6 +30,8 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <canvas id="face"></canvas>
+
   <header class="site-header">
     <p class="name">Ninad Walanj</p>
     <nav aria-label="Social profiles">
@@ -54,14 +56,14 @@
   </header>
 
   <main>
-    <div>
-      <h1><span>Hi, I’m Ninad.</span> <span>Glad you found your way <em>here</em>.</span></h1>
-      <p class="status">Currently building an&nbsp;agentic&nbsp;system.</p>
-    </div>
+    <h1><span>Hi, I’m Ninad.</span></h1>
   </main>
 
   <footer>
+    <p>Software engineer</p>
     <p>Based in New York</p>
   </footer>
+
+  <script src="/face.js" defer></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /*
-  face.js, version 4. Draws Ninad's face in small dots behind the greeting.
+  face.js, version 5. Draws Ninad's face in small dots behind the greeting.
 
   This file is finished. Copy it as it is. Please don't edit, retype, shorten or reformat it:
   the three long lines at the very end are the drawing itself, about 27,000 dots.
@@ -30,9 +30,9 @@
   const CELL = 2.25;                  // half the distance between dots, in the drawing's own units
 
   // Two looks: one for wide pages, one for phones.
-  const WIDE  = { size: 0.0151511, x: 20, y: 34.32, chin: 259.6, strength: 0.72, behind: 0.64, soft: 30, fade: [0.0444, 0.2] };
+  const WIDE  = { size: 0.0151511, x: 1, y: 34.32, chin: 259.6, strength: 0.72, behind: 0.64, soft: 30, fade: [0.0444, 0.2] };
   const PHONE = { size: 0.0175, x: 10, gap: 0.5, chin: 259.6, strength: 0.70, behind: 0.66, soft: 18, fade: [0.0711, 0.237], share: 0.0018, hair: [-439, -291] };
-  // x: the line through the nose and chin sits as close to the middle of the screen as on wide pages. share: the head fits between the page's margins. gap: the greeting starts half its letter size below the eye, the same as on wide pages.
+  // x: on wide pages the nose, the lips and the chin sit exactly in the middle. On phones they sit a touch to the right, so the hair is not cut off. share: the head fits between the page's margins. gap: the greeting starts half its letter size below the eye, the same as on wide pages.
 
   function unpackDots() {
     const [SHAPE, NEAR, FAR] = drawing(), at = {}, dots = []; for (let i = 0; i < 64; i++) at[ABC[i]] = i;

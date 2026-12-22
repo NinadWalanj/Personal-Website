@@ -31,7 +31,7 @@
 
   // Two looks: one for wide pages, one for phones.
   const WIDE  = { size: 0.0151511, x: 20, y: 34.32, chin: 259.6, strength: 0.72, behind: 0.64, soft: 30, fade: [0.0444, 0.2] };
-  const PHONE = { size: 0.0200625, x: 9,  y: 53.71, chin: 278.9, strength: 0.70, behind: 0.66, soft: 18, fade: [0.0711, 0.237] };
+  const PHONE = { size: 0.0175, x: 24, y: 53.71, chin: 278.9, strength: 0.70, behind: 0.66, soft: 18, fade: [0.0711, 0.237], share: 0.0019, hair: [-439, -291] };   // share: the head fits between the page's margins
 
   function unpackDots() {
     const [SHAPE, NEAR, FAR] = drawing(), at = {}, dots = []; for (let i = 0; i < 64; i++) at[ABC[i]] = i;
@@ -120,10 +120,10 @@
       const middle = (box.top + box.bottom) / 2 - size * 0.0085, look = W < size * 11.26 ? PHONE : WIDE;
       // big, but the chin always stays on the page, and on a phone it stays above the two lines at the bottom
       const label = this.page.querySelector('footer p') || this.page.querySelector('footer > *') || this.page.querySelector('footer'), page = this.page.getBoundingClientRect(), floor = W < 600 && label ? label.getBoundingClientRect().top - page.top - 12 : H - 20;
-      let S = Math.min(size * look.size, (floor - middle) / look.chin);
-      const snap = (K < 2 ? 2 : 4) * CELL * K; S = Math.max(1, Math.round(S * snap)) / snap;                    // keeps the dots on whole pixels, so no stripes appear
+      let S = Math.min(size * look.size, (floor - middle) / look.chin, look.share ? W * look.share : 9);
+      const snap = (K < 2 && look === WIDE ? 2 : 4) * CELL * K; S = Math.max(1, Math.round(S * snap)) / snap;                    // keeps the dots on whole pixels, so no stripes appear
       const pixel = v => (Math.floor(v * K) + 0.5) / K, X = pixel(W / 2 + look.x * S), Y = pixel(middle + look.y * S);
-      Object.assign(this, { W, H, K, S, X, look }); this.canvas.width = Math.round(W * K); this.canvas.height = Math.round(H * K); this.canvas.style.width = this.canvas.width / K + 'px'; this.canvas.style.height = this.canvas.height / K + 'px';
+      Object.assign(this, { W, H, K, S, X, Y, look }); this.canvas.width = Math.round(W * K); this.canvas.height = Math.round(H * K); this.canvas.style.width = this.canvas.width / K + 'px'; this.canvas.style.height = this.canvas.height / K + 'px';
       this.path = new Float32Array(this.dots.length * 4); this.dots.forEach(([x, y, r, alpha], i) => this.path.set([X + x * S, Y + y * S, r * S, alpha * look.strength], i * 4));
       this.mask = this.makeMask(box);
     }
@@ -134,7 +134,7 @@
       const { W, H, look } = this, sheet = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d'); };
       const veil = sheet(), pad = look.soft * 1.5, top = box.top + box.line * 0.14 - pad, bottom = box.bottom - box.line * 0.17 + pad;
       veil.shadowColor = '#000'; veil.shadowBlur = look.soft * 2; veil.shadowOffsetX = W * 3; veil.fillRect(box.left - pad - W * 3, top, box.right - box.left + pad * 2, bottom - top);      // only its soft edge is kept; works in Safari too
-      const g = sheet(), f = g.createLinearGradient(0, look.fade[0] * H, 0, look.fade[1] * H); for (let i = 0; i <= 8; i++) { const t = i / 8; f.addColorStop(t, `rgba(0,0,0,${t * t * (3 - 2 * t)})`); }
+      const g = sheet(), hair = [0, 1].map(i => Math.max(look.fade[i] * H, look.hair ? this.Y + look.hair[i] * this.S : 0)), f = g.createLinearGradient(0, hair[0], 0, hair[1]); for (let i = 0; i <= 8; i++) { const t = i / 8; f.addColorStop(t, `rgba(0,0,0,${t * t * (3 - 2 * t)})`); }
       g.fillStyle = f; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1 - look.behind; g.drawImage(veil.canvas, 0, 0);
       return g.canvas;
     }

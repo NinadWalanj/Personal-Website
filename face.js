@@ -1,5 +1,5 @@
 /*
-  face.js, version 3. Draws Ninad's face in small dots behind the greeting.
+  face.js, version 4. Draws Ninad's face in small dots behind the greeting.
 
   This file is finished. Copy it as it is. Please don't edit, retype, shorten or reformat it:
   the three long lines at the very end are the drawing itself, about 27,000 dots.
@@ -31,8 +31,8 @@
 
   // Two looks: one for wide pages, one for phones.
   const WIDE  = { size: 0.0151511, x: 20, y: 34.32, chin: 259.6, strength: 0.72, behind: 0.64, soft: 30, fade: [0.0444, 0.2] };
-  const PHONE = { size: 0.0175, x: 24, gap: 0.5, chin: 259.6, strength: 0.70, behind: 0.66, soft: 18, fade: [0.0711, 0.237], share: 0.0019, hair: [-439, -291] };
-  // share: the head fits between the page's margins. gap: the greeting starts half its letter size below the eye, the same as on wide pages.
+  const PHONE = { size: 0.0175, x: 10, gap: 0.5, chin: 259.6, strength: 0.70, behind: 0.66, soft: 18, fade: [0.0711, 0.237], share: 0.0018, hair: [-439, -291] };
+  // x: the line through the nose and chin sits as close to the middle of the screen as on wide pages. share: the head fits between the page's margins. gap: the greeting starts half its letter size below the eye, the same as on wide pages.
 
   function unpackDots() {
     const [SHAPE, NEAR, FAR] = drawing(), at = {}, dots = []; for (let i = 0; i < 64; i++) at[ABC[i]] = i;
@@ -121,7 +121,7 @@
       const middle = (box.top + box.bottom) / 2 - size * 0.0085, look = W < size * 11.26 ? PHONE : WIDE;
       // big, but the chin always stays on the page, and on a phone it stays above the two lines at the bottom
       const label = this.page.querySelector('footer p') || this.page.querySelector('footer > *') || this.page.querySelector('footer'), page = this.page.getBoundingClientRect(), floor = W < 600 && label ? label.getBoundingClientRect().top - page.top - 12 : H - 20;
-      let S = Math.min(size * look.size, (floor - middle) / look.chin, look.share ? W * look.share : 9);
+      let S = Math.min(size * look.size, (floor - middle) / look.chin, look.share ? Math.max(0.61, W * look.share) : 9);
       const snap = (K < 2 && look === WIDE ? 2 : 4) * CELL * K; S = Math.max(1, Math.round(S * snap)) / snap;                    // keeps the dots on whole pixels, so no stripes appear
       const pixel = v => (Math.floor(v * K) + 0.5) / K, X = pixel(W / 2 + look.x * S), Y = pixel(look.gap ? (box.top + box.bottom) / 2 - (0.38 + look.gap) * size + 92 * S : middle + look.y * S);     // 0.38: from the middle of the line to the top of its letters, 92: from the eye to the middle of the drawing
       Object.assign(this, { W, H, K, S, X, Y, look }); this.canvas.width = Math.round(W * K); this.canvas.height = Math.round(H * K); this.canvas.style.width = this.canvas.width / K + 'px'; this.canvas.style.height = this.canvas.height / K + 'px';

@@ -1,5 +1,5 @@
 /*
-  face.js, version 8. Draws Ninad's face in small dots behind the words in the middle.
+  face.js, version 9. Draws Ninad's face in small dots behind the words in the middle.
 
   This file is finished. Copy it as it is. Please don't edit, retype, shorten or reformat it:
   the three long lines at the very end are the drawing itself, about 27,000 dots.
@@ -19,6 +19,8 @@
   * Gives the words and the face one shared size, with one fixed rule for every screen: the face is as wide as the page
     without its left and right margins, but never wider than 75% of the page's height. The letters are always 13% of that.
     It sets the font size of the h1 for this, so nothing else should change it later.
+  * Keeps the words hidden until they have their final size and their own font, so nobody sees them change.
+    Then it starts their fade, which is in the CSS. If this file ever fails to load, the CSS starts it after 1.5 seconds.
   * Puts the face behind the h1, big and centered.
   * Dims the dots a little right behind the words, so they are easy to read.
   * After the words have faded in, one soft light travels across the face. It takes 1.5 seconds and plays once.
@@ -57,20 +59,26 @@
   class FaceDrawing {
     constructor(canvas) {
       this.canvas = canvas; this.page = canvas.parentElement; this.title = this.page.querySelector('h1'); this.place();
-      const settled = this.settle();
+      this.fit();
       this.drawing = unpackFace(); this.born = performance.now(); this.calm = matchMedia('(prefers-reduced-motion: reduce)'); this.off = false;
       const name = getComputedStyle(this.title).fontFamily.split(',')[0];
       const fonts = document.fonts.load('400 40px ' + name).catch(() => {});
-      Promise.race([Promise.all([fonts, settled]), new Promise(r => setTimeout(r, 1500))]).then(() => { if (!this.off) this.start(); });
+      this.ready(fonts).then(() => { if (!this.off) this.start(); });
     }
 
-    // Gives the words their size. If they were already showing at another size, because this file came in late,
-    // they glide to it instead of jumping, and the face waits for them.
-    settle() {
-      const size = () => parseFloat(getComputedStyle(this.title).fontSize), line = this.title.firstElementChild || this.title;
-      const showing = +getComputedStyle(line).opacity > 0.05 && !matchMedia('(prefers-reduced-motion: reduce)').matches, before = size();
-      this.fit(); const change = before / size();
-      if (showing && Math.abs(change - 1) > 0.002) return this.title.animate([{ scale: change }, { scale: 1 }], { duration: 450, easing: 'cubic-bezier(0.2, 0, 0, 1)' }).finished.catch(() => {});
+    // The words stay hidden until they have their final size and their own font. Then they fade in, once.
+    // The fade itself is in the CSS. Without this file it would start after 1.5 seconds, so this only brings it forward.
+    async ready(fonts) {
+      const pause = ms => new Promise(r => setTimeout(r, ms)), late = performance.now() + 1200; let moved = -Infinity;
+      const onMove = () => { moved = performance.now(); this.fit(); }; addEventListener('resize', onMove);
+      await Promise.race([fonts, pause(1200)]);
+      while (performance.now() - moved < 150 && performance.now() < late) await pause(30);        // the browser window itself can still be opening
+      removeEventListener('resize', onMove); if (this.off) return; this.fit();
+      for (const fade of this.title.getAnimations({ subtree: true })) {
+        const { delay } = fade.effect.getComputedTiming(); if (!(fade.currentTime >= delay)) fade.currentTime = delay;
+        this.born = performance.now() - (fade.currentTime - delay);
+      }
+      await pause(120);                                                        // drawing the face keeps a slow phone busy for a moment, so the words get going first
     }
 
     // Puts the canvas behind everything else in the page wrapper, but in front of its background.
@@ -231,14 +239,18 @@
     }
   }
 
-  // Starts as soon as the canvas and the h1 are on the page, also when a framework adds them later.
+  // Starts as soon as the canvas and the h1 are on the page, also when a framework adds them later. Safari can run this file
+  // before the CSS has arrived. The page would be measured without its styles then, so this waits until they are there.
+  const styled = () => document.readyState === 'complete' || [...document.querySelectorAll('link[rel~="stylesheet"]')].every(link => link.sheet);
   let face = null;
   function find() {
+    if (!styled()) return;
     const canvas = document.getElementById('face');
     if (face && face.canvas !== canvas) { face.stop(); face = null; }
     if (canvas && !face && canvas.parentElement.querySelector('h1')) face = new FaceDrawing(canvas);
   }
   find(); new MutationObserver(find).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('load', find, true); window.addEventListener('load', find);
 
   // The drawing. Please leave these three lines exactly as they are.
   function drawing() {

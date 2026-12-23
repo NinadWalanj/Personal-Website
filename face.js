@@ -1,5 +1,5 @@
 /*
-  face.js, version 6. Draws Ninad's face in small dots behind the words in the middle.
+  face.js, version 8. Draws Ninad's face in small dots behind the words in the middle.
 
   This file is finished. Copy it as it is. Please don't edit, retype, shorten or reformat it:
   the three long lines at the very end are the drawing itself, about 27,000 dots.
@@ -16,13 +16,15 @@
 
   WHAT IT DOES BY ITSELF
   * Places the canvas behind everything in the wrapper. No extra CSS is needed.
-  * Gives the words and the face one shared size, worked out from the width and the height of the screen, so the words
-    always look the same against the face. It sets the font size of the h1 for this, so nothing else should change it later.
+  * Gives the words and the face one shared size, with one fixed rule for every screen: the face is as wide as the page
+    without its left and right margins, but never wider than 75% of the page's height. The letters are always 13% of that.
+    It sets the font size of the h1 for this, so nothing else should change it later.
   * Puts the face behind the h1, big and centered.
   * Dims the dots a little right behind the words, so they are easy to read.
   * After the words have faded in, one soft light travels across the face. It takes 1.5 seconds and plays once.
     People who prefer reduced motion see the finished face at once.
-  * Draws itself again when the window changes size.
+  * Draws itself again when the window changes size. When someone pinches to zoom in, it draws the same dots
+    again with more pixels, so every dot stays round and separate.
 */
 (function () {
   'use strict';
@@ -34,29 +36,29 @@
   // The words and the face are one picture. Everything here is measured in the drawing's own units, so the picture only ever
   // grows or shrinks as a whole. letters: the size of the words. x, y: where the face sits behind the words, with the nose,
   // the lips and the chin exactly in the middle of the page. soft, hair: how far the two fades reach.
+  const WIDE = 506.25;                // how wide the face is, in the same units: from the ear to the same distance on the other side
+  const EDGE = [-4, 1, 4, -1, -8, -11, -12, -7, 2, 3, 0, -1, 0, 3, 5, 7, 13, 21, 23, 21, 21, 23, 25, 26];      // the line where the face starts to come apart: one place for every 16 rows of dots
   const LOOK = { letters: 66, x: 1, y: 34.32, strength: 0.72, behind: 0.64, soft: 22.5, hair: [-341.47, -236.44] };
 
-  function unpackDots() {
-    const [SHAPE, NEAR, FAR] = drawing(), at = {}, dots = []; for (let i = 0; i < 64; i++) at[ABC[i]] = i;
+  // The even side of the face comes back as a map of dot sizes (0 where there is no dot), the side that drifts away as a list of loose dots.
+  function unpackFace() {
+    const [SHAPE, NEAR, FAR] = drawing(), at = {}, loose = [], rows = SHAPE.split('.'), w = 280, h = rows.length, map = new Float32Array(w * h); for (let i = 0; i < 64; i++) at[ABC[i]] = i;
     const radius = c => 1.75 * (at[c] / 63) ** 2;
-    SHAPE.split('.').forEach((row, i) => {
-      const first = at[row[0]] * 64 + at[row[1]] - 140;
-      for (let j = 2; j < row.length; j++) if (row[j] !== 'A') dots.push([(first + (j - 2) * 2) * CELL, (FIRST_ROW + i) * CELL, radius(row[j]), 1]);
-    });
+    rows.forEach((row, i) => { const first = at[row[0]] * 64 + at[row[1]]; for (let j = 2; j < row.length; j++) if (row[j] !== 'A') map[i * w + first + (j - 2) * 2] = radius(row[j]) / CELL; });
     [[NEAR, 1], [FAR, 0.86]].forEach(([text, alpha]) => {
       for (let i = 0, k = 0; i < text.length; i += 3) {
         k += at[text[i]] * 64 + at[text[i + 1]];
-        if (text[i + 2] !== 'A') dots.push([(k % 2048) / 2 - 276, Math.floor(k / 2048) - 628, radius(text[i + 2]), alpha]);
+        if (text[i + 2] !== 'A') loose.push([(k % 2048) / 2 - 276, Math.floor(k / 2048) - 628, radius(text[i + 2]), alpha]);
       }
     });
-    return dots;
+    return { map, w, h, loose };
   }
 
   class FaceDrawing {
     constructor(canvas) {
       this.canvas = canvas; this.page = canvas.parentElement; this.title = this.page.querySelector('h1'); this.place();
       const settled = this.settle();
-      this.dots = unpackDots(); this.born = performance.now(); this.calm = matchMedia('(prefers-reduced-motion: reduce)'); this.off = false;
+      this.drawing = unpackFace(); this.born = performance.now(); this.calm = matchMedia('(prefers-reduced-motion: reduce)'); this.off = false;
       const name = getComputedStyle(this.title).fontFamily.split(',')[0];
       const fonts = document.fonts.load('400 40px ' + name).catch(() => {});
       Promise.race([Promise.all([fonts, settled]), new Promise(r => setTimeout(r, 1500))]).then(() => { if (!this.off) this.start(); });
@@ -87,7 +89,8 @@
       this.watch = new ResizeObserver(() => { cancelAnimationFrame(this.wait); this.wait = requestAnimationFrame(() => this.resized()); });
       this.watch.observe(this.page); this.watch.observe(this.title);
       document.fonts.addEventListener('loadingdone', this.onFonts = () => this.resized(true));
-      this.paint(); if (!this.calm.matches) this.arrive();
+      this.onZoom = () => { clearTimeout(this.soon); this.soon = setTimeout(() => this.zoomed(), 150); }; if (window.visualViewport) visualViewport.addEventListener('resize', this.onZoom);
+      this.show(); if (!this.calm.matches) this.arrive();
     }
 
     // How the face arrives: it never moves. Once the words are there, a soft light travels across it
@@ -100,16 +103,23 @@
         { opacity: 1, offset: 0.4 },
         { opacity: 1, maskPosition: at(1.2, 290) },
       ], { duration: 1500, delay: wait, fill: 'backwards' });
-      this.light.onfinish = this.light.oncancel = () => { this.canvas.style.maskImage = 'none'; };
+      this.light.onfinish = this.light.oncancel = () => { this.canvas.style.maskImage = 'none'; this.zoomed(); };
     }
 
     resized(force) {
       if (this.off || (!force && this.key === this.measure())) return;
-      this.layout(); this.paint();
+      this.layout(); this.show();
+    }
+
+    // When someone pinches to zoom in, the same dots are drawn again with more pixels, so they stay round.
+    // Zooming back out brings back the first drawing. While the light is still travelling, this waits for it.
+    zoomed() {
+      if (this.off || !window.visualViewport || (this.light && this.light.playState === 'running')) return;
+      const zoom = visualViewport.scale > 1.05 ? Math.ceil(visualViewport.scale * 4) / 4 : 1; if (zoom !== (this.zoom || 1)) { this.zoom = zoom; this.show(); }
     }
 
     stop() {
-      this.off = true; cancelAnimationFrame(this.wait); if (this.watch) this.watch.disconnect();
+      this.off = true; clearTimeout(this.soon); if (window.visualViewport) visualViewport.removeEventListener('resize', this.onZoom); cancelAnimationFrame(this.wait); if (this.watch) this.watch.disconnect();
       if (this.onCalm) this.calm.removeEventListener('change', this.onCalm); if (this.onFonts) document.fonts.removeEventListener('loadingdone', this.onFonts);
     }
 
@@ -127,27 +137,58 @@
       return { top: title.top - page.top - moved, bottom: title.bottom - page.top - moved, left: Math.min(...rows.map(r => r.left)) - page.left, right: Math.max(...rows.map(r => r.right)) - page.left, line };
     }
 
-    // One size for everything: as tall on the page as in the desktop design, but never wider than the page's margins. The words
-    // get their size here too, so they always look the same against the face, whatever the screen.
+    // One size for everything, and one fixed rule for it: the picture is as wide as the page without its margins, but never wider than
+    // 75% of the page's height. The words get their size here too, so they always look the same against the face, whatever the screen.
     fit() {
-      const { page, title } = this, W = page.offsetWidth, K = Math.min(3, window.devicePixelRatio || 1), side = Math.min(80, Math.max(24, 8 + W * 0.045));
+      const { page, title } = this, W = page.offsetWidth, K = Math.min(3, window.devicePixelRatio || 1), margin = Math.min(80, Math.max(24, 8 + W * 0.045));
       let H = page.offsetHeight, S = 1;
       for (let i = 0; i < 4 && W && H; i++) {
-        // the size goes in steps that keep the dots on whole pixels, so no stripes appear: small steps on sharp screens and in small windows, bigger ones elsewhere, where they look the most even
-        const ideal = Math.min(H / 675, (W / 2 - side) / 253), even = 2 * CELL * K, n = Math.floor(ideal * even + 0.4);
-        S = K < 2 && n >= 0.75 * even + 0.4 ? n / even : Math.max(1, Math.floor(ideal * even * 2 + 0.4)) / even / 2;
-        title.style.fontSize = (LOOK.letters * S).toFixed(2) + 'px';
+        S = Math.max(20, Math.min(W - 2 * margin, 0.75 * H)) / WIDE; title.style.fontSize = (LOOK.letters * S).toFixed(3) + 'px';
         if (page.offsetHeight === H) break; H = page.offsetHeight;                 // in a very low window the page itself can get a little shorter or taller with the words
       }
       Object.assign(this, { W, H, K, S });
+    }
+
+    // The dots on the page. The distance between them is always a whole number of pixels, half pixels or quarter pixels, so they look
+    // even on every screen, whatever the size of the picture. How big each one is comes from the sixteen dots around its place in the
+    // drawing, so the eye, the brow and the lips stay sharp. The loose dots close to the even side follow its pattern.
+    dotsOnPage(X, Y) {
+      const { K, S } = this, { map, w, h, loose } = this.drawing, unit = CELL * S, gap = this.spacing(unit), step = gap / unit, path = [];
+      const nearest = (x, y) => { const p = Math.round((x + y) / 2), q = Math.round((x - y) / 2); return [p + q, p - q]; }, size = (m, n) => m >= -140 && m < 140 && n >= FIRST_ROW && n < FIRST_ROW + h ? map[(n - FIRST_ROW) * w + m + 140] : 0;
+      const edge = y => { const at = Math.min(EDGE.length - 1.001, Math.max(0, (y - FIRST_ROW) / 16)), i = Math.floor(at); return EDGE[i] + (EDGE[i + 1] - EDGE[i]) * (at - i); };
+      const pull = t => { t = Math.abs(t); return t < 1 ? (1.25 * t - 2.25) * t * t + 1 : t < 2 ? ((3.75 - 0.75 * t) * t - 6) * t + 3 : 0; };
+      const sharp = (x, y) => {                                                // the size of a dot at any place, or -1 where some of the dots around it are gone
+        const p = (x + y) / 2, q = (x - y) / 2, p0 = Math.floor(p), q0 = Math.floor(q), calm = x < edge(y) - 4; let sum = 0;
+        for (let a = p0 - 1; a < p0 + 3; a++) for (let b = q0 - 1; b < q0 + 3; b++) { const r = size(a + b, a - b), f = pull(p - a) * pull(q - b); if (!r && !calm && f) return -1; sum += r * f; }
+        return Math.max(0, sum);
+      };
+      for (let j = Math.floor(FIRST_ROW / step) - 1; j <= (FIRST_ROW + h) / step + 1; j++) for (let i = Math.floor(-140 / step); i <= 140 / step; i++) {
+        if ((i + j) % 2) continue;
+        const x = i * step, y = j * step; let r = sharp(x, y); if (r < 0) r = size(...nearest(x, y));
+        if (r > 0.6) r = Math.min(0.68, 0.6 + (r - 0.6) * 0.4);                 // two dots would touch at 0.707, so a thin dark gap always stays between them
+        if (r > 0.01) path.push(X + i * gap, Y + j * gap, r * gap, LOOK.strength);
+      }
+      for (const [x, y, r, alpha] of loose) {
+        let cx = x / CELL, cy = y / CELL; const [m, n] = nearest(cx, cy); let near = 0; for (let b = -4; b <= 4; b++) for (let a = -4 + (b & 1); a <= 4; a += 2) if (size(m + a, n + b)) near++;
+        if (near) { const [i, j] = nearest(m / step, n / step), f = Math.min(1, near / 16); cx += (i * step - m) * f; cy += (j * step - n) * f; }
+        path.push(X + cx * unit, Y + cy * unit, r * S, alpha * LOOK.strength);
+      }
+      return new Float32Array(path);
+    }
+
+    // The distance between two dots: as close to the drawing as the pixels of the screen allow. Never exactly 2 pixels: dots that small,
+    // all sitting on the pixels in the same way, would make the face look flat.
+    spacing(unit) {
+      const d = unit * this.K, quarter = Math.max(1, Math.round(d * 4)) / 4, half = Math.max(2.5, Math.round(d * 2) / 2);
+      return (this.K < 2 && d >= 2.1 && d < 3.6 ? half : quarter === 2 ? 2.25 : quarter) / this.K;
     }
 
     layout() {
       this.fit(); this.key = this.measure();
       const { W, H, K, S } = this, box = this.words(); if (!(box.right > box.left)) return;
       const middle = (box.top + box.bottom) / 2 - LOOK.letters * S * 0.0085, pixel = v => (Math.floor(v * K) + 0.5) / K, X = pixel(W / 2 + LOOK.x * S), Y = pixel(middle + LOOK.y * S);
-      Object.assign(this, { X, Y }); this.canvas.width = Math.round(W * K); this.canvas.height = Math.round(H * K); this.canvas.style.width = this.canvas.width / K + 'px'; this.canvas.style.height = this.canvas.height / K + 'px';
-      this.path = new Float32Array(this.dots.length * 4); this.dots.forEach(([x, y, r, alpha], i) => this.path.set([X + x * S, Y + y * S, r * S, alpha * LOOK.strength], i * 4));
+      Object.assign(this, { X, Y });
+      this.path = this.dotsOnPage(X, Y);
       this.mask = this.makeMask(box);
     }
 
@@ -162,21 +203,31 @@
       return g.canvas;
     }
 
-    cover(g) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.drawImage(this.mask, 0, 0, this.canvas.width, this.canvas.height); g.globalCompositeOperation = 'source-over'; }
+    // Puts the finished face on the page, with exactly the pixels of the screen. Zoomed in, only the part with the face is drawn, but finer.
+    show() {
+      const { canvas, W, H, K } = this, zoom = this.zoom || 1, area = zoom > 1 ? this.around() : { x: 0, y: 0, w: W, h: H }, fine = zoom > 1 ? Math.max(K, Math.min(K * zoom, Math.sqrt(12e6 / (area.w * area.h)))) : K;
+      this.paint(canvas, fine, area); Object.assign(canvas.style, { left: area.x + 'px', top: area.y + 'px', width: canvas.width / fine + 'px', height: canvas.height / fine + 'px' });
+    }
+
+    // The part of the page where dots can be seen, in steps of 16 pixels.
+    around() {
+      let x0 = this.W, y0 = this.H, x1 = 0, y1 = 0; const p = this.path; for (let i = 0; i < p.length; i += 4) { const r = p[i + 2] + 1; x0 = Math.min(x0, p[i] - r); x1 = Math.max(x1, p[i] + r); y0 = Math.min(y0, p[i + 1] - r); y1 = Math.max(y1, p[i + 1] + r); }
+      const x = Math.floor(Math.max(0, x0) / 16) * 16, y = Math.floor(Math.max(0, y0, this.Y + LOOK.hair[0] * this.S) / 16) * 16; return { x, y, w: Math.ceil((Math.min(this.W, x1) - x) / 16) * 16, h: Math.ceil((Math.min(this.H, y1) - y) / 16) * 16 };
+    }
 
     // The finished face. Every pixel is worked out here instead of by the graphics card, so it looks the same on every
     // device, and where two dots touch the stronger one wins, so nothing ever shines brighter than a single dot.
-    paint() {
+    paint(canvas, K, area) {
       if (!this.path) return;
-      const g = this.canvas.getContext('2d'), w = this.canvas.width, h = this.canvas.height, K = this.K, p = this.path, image = g.createImageData(w, h), px = image.data, ink = [1, 3, 5].map(i => parseInt(INK.slice(i, i + 2), 16));
+      const w = canvas.width = Math.round(area.w * K), h = canvas.height = Math.round(area.h * K), g = canvas.getContext('2d'), p = this.path, image = g.createImageData(w, h), px = image.data, ink = [1, 3, 5].map(i => parseInt(INK.slice(i, i + 2), 16));
       for (let i = 0; i < p.length; i += 4) {
-        const x = p[i] * K, y = p[i + 1] * K, size = p[i + 2] * K, r = Math.max(size, 0.62), reach = r + 0.5, full = 255 * p[i + 3] * size * size / (r * r + 0.0833);
+        const x = (p[i] - area.x) * K, y = (p[i + 1] - area.y) * K, size = p[i + 2] * K, r = Math.max(size, 0.62), reach = r + 0.5, full = 255 * p[i + 3] * size * size / (r * r + 0.0833);
         for (let v = Math.max(0, Math.floor(y - reach)), v1 = Math.min(h - 1, Math.ceil(y + reach)); v <= v1; v++) for (let u = Math.max(0, Math.floor(x - reach)), u1 = Math.min(w - 1, Math.ceil(x + reach)); u <= u1; u++) {
           const near = reach - Math.hypot(u + 0.5 - x, v + 0.5 - y); if (near <= 0) continue;
           const at = (v * w + u) * 4, tone = full * Math.min(1, near); if (tone > px[at + 3]) { px[at] = ink[0]; px[at + 1] = ink[1]; px[at + 2] = ink[2]; px[at + 3] = tone; }
         }
       }
-      g.setTransform(1, 0, 0, 1, 0, 0); g.putImageData(image, 0, 0); this.cover(g);
+      g.putImageData(image, 0, 0); g.globalCompositeOperation = 'destination-in'; g.drawImage(this.mask, -area.x * K, -area.y * K, this.W * K, this.H * K); g.globalCompositeOperation = 'source-over';
     }
   }
 

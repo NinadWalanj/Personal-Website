@@ -1,5 +1,5 @@
 /*
-  face.js, version 5. Draws Ninad's face in small dots behind the greeting.
+  face.js, version 6. Draws Ninad's face in small dots behind the words in the middle.
 
   This file is finished. Copy it as it is. Please don't edit, retype, shorten or reformat it:
   the three long lines at the very end are the drawing itself, about 27,000 dots.
@@ -16,9 +16,11 @@
 
   WHAT IT DOES BY ITSELF
   * Places the canvas behind everything in the wrapper. No extra CSS is needed.
-  * Measures the h1 and puts the face behind it, big and centered. On phones the chin stays above the footer.
+  * Gives the words and the face one shared size, worked out from the width and the height of the screen, so the words
+    always look the same against the face. It sets the font size of the h1 for this, so nothing else should change it later.
+  * Puts the face behind the h1, big and centered.
   * Dims the dots a little right behind the words, so they are easy to read.
-  * After the greeting has faded in, one soft light travels across the face. It takes 1.5 seconds and plays once.
+  * After the words have faded in, one soft light travels across the face. It takes 1.5 seconds and plays once.
     People who prefer reduced motion see the finished face at once.
   * Draws itself again when the window changes size.
 */
@@ -29,10 +31,10 @@
   const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
   const CELL = 2.25;                  // half the distance between dots, in the drawing's own units
 
-  // Two looks: one for wide pages, one for phones.
-  const WIDE  = { size: 0.0151511, x: 1, y: 34.32, chin: 259.6, strength: 0.72, behind: 0.64, soft: 30, fade: [0.0444, 0.2] };
-  const PHONE = { size: 0.0175, x: 10, gap: 0.5, chin: 259.6, strength: 0.70, behind: 0.66, soft: 18, fade: [0.0711, 0.237], share: 0.0018, hair: [-439, -291] };
-  // x: on wide pages the nose, the lips and the chin sit exactly in the middle. On phones they sit a touch to the right, so the hair is not cut off. share: the head fits between the page's margins. gap: the greeting starts half its letter size below the eye, the same as on wide pages.
+  // The words and the face are one picture. Everything here is measured in the drawing's own units, so the picture only ever
+  // grows or shrinks as a whole. letters: the size of the words. x, y: where the face sits behind the words, with the nose,
+  // the lips and the chin exactly in the middle of the page. soft, hair: how far the two fades reach.
+  const LOOK = { letters: 66, x: 1, y: 34.32, strength: 0.72, behind: 0.64, soft: 22.5, hair: [-341.47, -236.44] };
 
   function unpackDots() {
     const [SHAPE, NEAR, FAR] = drawing(), at = {}, dots = []; for (let i = 0; i < 64; i++) at[ABC[i]] = i;
@@ -53,10 +55,20 @@
   class FaceDrawing {
     constructor(canvas) {
       this.canvas = canvas; this.page = canvas.parentElement; this.title = this.page.querySelector('h1'); this.place();
+      const settled = this.settle();
       this.dots = unpackDots(); this.born = performance.now(); this.calm = matchMedia('(prefers-reduced-motion: reduce)'); this.off = false;
       const name = getComputedStyle(this.title).fontFamily.split(',')[0];
       const fonts = document.fonts.load('400 40px ' + name).catch(() => {});
-      Promise.race([fonts, new Promise(r => setTimeout(r, 1500))]).then(() => { if (!this.off) this.start(); });
+      Promise.race([Promise.all([fonts, settled]), new Promise(r => setTimeout(r, 1500))]).then(() => { if (!this.off) this.start(); });
+    }
+
+    // Gives the words their size. If they were already showing at another size, because this file came in late,
+    // they glide to it instead of jumping, and the face waits for them.
+    settle() {
+      const size = () => parseFloat(getComputedStyle(this.title).fontSize), line = this.title.firstElementChild || this.title;
+      const showing = +getComputedStyle(line).opacity > 0.05 && !matchMedia('(prefers-reduced-motion: reduce)').matches, before = size();
+      this.fit(); const change = before / size();
+      if (showing && Math.abs(change - 1) > 0.002) return this.title.animate([{ scale: change }, { scale: 1 }], { duration: 450, easing: 'cubic-bezier(0.2, 0, 0, 1)' }).finished.catch(() => {});
     }
 
     // Puts the canvas behind everything else in the page wrapper, but in front of its background.
@@ -78,7 +90,7 @@
       this.paint(); if (!this.calm.matches) this.arrive();
     }
 
-    // How the face arrives: it never moves. Once the greeting is there, a soft light travels across it
+    // How the face arrives: it never moves. Once the words are there, a soft light travels across it
     // from the near side to the far side, so the loose dots appear last. It plays once and takes a second and a half.
     arrive() {
       const wait = Math.max(0, 600 - (performance.now() - this.born)), at = (edge, x) => ((edge - Math.min(1, Math.max(0, (this.X + x * this.S) / this.W))) * 50).toFixed(1) + '% 0';
@@ -103,7 +115,7 @@
 
     measure() { return [this.page.offsetWidth, this.page.offsetHeight, this.title.offsetWidth, this.title.offsetHeight, devicePixelRatio].join(); }
 
-    // The box around the greeting, where it comes to rest, even if it is still sliding in.
+    // The box around the words, where they come to rest, even if they are still sliding in.
     words() {
       const page = this.page.getBoundingClientRect(), title = this.title.getBoundingClientRect(), range = document.createRange(), rows = [], text = document.createTreeWalker(this.title, NodeFilter.SHOW_TEXT);
       while (text.nextNode()) if (text.currentNode.data.trim()) { range.selectNodeContents(text.currentNode); rows.push(...range.getClientRects()); }
@@ -115,28 +127,38 @@
       return { top: title.top - page.top - moved, bottom: title.bottom - page.top - moved, left: Math.min(...rows.map(r => r.left)) - page.left, right: Math.max(...rows.map(r => r.right)) - page.left, line };
     }
 
+    // One size for everything: as tall on the page as in the desktop design, but never wider than the page's margins. The words
+    // get their size here too, so they always look the same against the face, whatever the screen.
+    fit() {
+      const { page, title } = this, W = page.offsetWidth, K = Math.min(3, window.devicePixelRatio || 1), side = Math.min(80, Math.max(24, 8 + W * 0.045));
+      let H = page.offsetHeight, S = 1;
+      for (let i = 0; i < 4 && W && H; i++) {
+        // the size goes in steps that keep the dots on whole pixels, so no stripes appear: small steps on sharp screens and in small windows, bigger ones elsewhere, where they look the most even
+        const ideal = Math.min(H / 675, (W / 2 - side) / 253), even = 2 * CELL * K, n = Math.floor(ideal * even + 0.4);
+        S = K < 2 && n >= 0.75 * even + 0.4 ? n / even : Math.max(1, Math.floor(ideal * even * 2 + 0.4)) / even / 2;
+        title.style.fontSize = (LOOK.letters * S).toFixed(2) + 'px';
+        if (page.offsetHeight === H) break; H = page.offsetHeight;                 // in a very low window the page itself can get a little shorter or taller with the words
+      }
+      Object.assign(this, { W, H, K, S });
+    }
+
     layout() {
-      this.key = this.measure();
-      const W = this.page.offsetWidth, H = this.page.offsetHeight, K = Math.min(3, window.devicePixelRatio || 1), size = parseFloat(getComputedStyle(this.title).fontSize), box = this.words(); if (!(box.right > box.left)) return;
-      const middle = (box.top + box.bottom) / 2 - size * 0.0085, look = W < size * 11.26 ? PHONE : WIDE;
-      // big, but the chin always stays on the page, and on a phone it stays above the two lines at the bottom
-      const label = this.page.querySelector('footer p') || this.page.querySelector('footer > *') || this.page.querySelector('footer'), page = this.page.getBoundingClientRect(), floor = W < 600 && label ? label.getBoundingClientRect().top - page.top - 12 : H - 20;
-      let S = Math.min(size * look.size, (floor - middle) / look.chin, look.share ? Math.max(0.61, W * look.share) : 9);
-      const snap = (K < 2 && look === WIDE ? 2 : 4) * CELL * K; S = Math.max(1, Math.round(S * snap)) / snap;                    // keeps the dots on whole pixels, so no stripes appear
-      const pixel = v => (Math.floor(v * K) + 0.5) / K, X = pixel(W / 2 + look.x * S), Y = pixel(look.gap ? (box.top + box.bottom) / 2 - (0.38 + look.gap) * size + 92 * S : middle + look.y * S);     // 0.38: from the middle of the line to the top of its letters, 92: from the eye to the middle of the drawing
-      Object.assign(this, { W, H, K, S, X, Y, look }); this.canvas.width = Math.round(W * K); this.canvas.height = Math.round(H * K); this.canvas.style.width = this.canvas.width / K + 'px'; this.canvas.style.height = this.canvas.height / K + 'px';
-      this.path = new Float32Array(this.dots.length * 4); this.dots.forEach(([x, y, r, alpha], i) => this.path.set([X + x * S, Y + y * S, r * S, alpha * look.strength], i * 4));
+      this.fit(); this.key = this.measure();
+      const { W, H, K, S } = this, box = this.words(); if (!(box.right > box.left)) return;
+      const middle = (box.top + box.bottom) / 2 - LOOK.letters * S * 0.0085, pixel = v => (Math.floor(v * K) + 0.5) / K, X = pixel(W / 2 + LOOK.x * S), Y = pixel(middle + LOOK.y * S);
+      Object.assign(this, { X, Y }); this.canvas.width = Math.round(W * K); this.canvas.height = Math.round(H * K); this.canvas.style.width = this.canvas.width / K + 'px'; this.canvas.style.height = this.canvas.height / K + 'px';
+      this.path = new Float32Array(this.dots.length * 4); this.dots.forEach(([x, y, r, alpha], i) => this.path.set([X + x * S, Y + y * S, r * S, alpha * LOOK.strength], i * 4));
       this.mask = this.makeMask(box);
     }
 
     // One smooth, even fade across the middle of the face keeps the words easy to read without leaving a shadow around
     // the letters. A second one lets the hair melt away under the top bar.
     makeMask(box) {
-      const { W, H, look } = this, sheet = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d'); };
-      const veil = sheet(), pad = look.soft * 1.5, top = box.top + box.line * 0.14 - pad, bottom = box.bottom - box.line * 0.17 + pad;
-      veil.shadowColor = '#000'; veil.shadowBlur = look.soft * 2; veil.shadowOffsetX = W * 3; veil.fillRect(box.left - pad - W * 3, top, box.right - box.left + pad * 2, bottom - top);      // only its soft edge is kept; works in Safari too
-      const g = sheet(), hair = [0, 1].map(i => Math.max(look.fade[i] * H, look.hair ? this.Y + look.hair[i] * this.S : 0)), f = g.createLinearGradient(0, hair[0], 0, hair[1]); for (let i = 0; i <= 8; i++) { const t = i / 8; f.addColorStop(t, `rgba(0,0,0,${t * t * (3 - 2 * t)})`); }
-      g.fillStyle = f; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1 - look.behind; g.drawImage(veil.canvas, 0, 0);
+      const { W, H, S } = this, sheet = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d'); };
+      const veil = sheet(), soft = LOOK.soft * S, pad = soft * 1.5, top = box.top + box.line * 0.14 - pad, bottom = box.bottom - box.line * 0.17 + pad;
+      veil.shadowColor = '#000'; veil.shadowBlur = soft * 2; veil.shadowOffsetX = W * 3; veil.fillRect(box.left - pad - W * 3, top, box.right - box.left + pad * 2, bottom - top);      // only its soft edge is kept; works in Safari too
+      const g = sheet(), hair = LOOK.hair.map(y => this.Y + y * S), f = g.createLinearGradient(0, hair[0], 0, hair[1]); for (let i = 0; i <= 8; i++) { const t = i / 8; f.addColorStop(t, `rgba(0,0,0,${t * t * (3 - 2 * t)})`); }
+      g.fillStyle = f; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1 - LOOK.behind; g.drawImage(veil.canvas, 0, 0);
       return g.canvas;
     }
 

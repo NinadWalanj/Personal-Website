@@ -101,7 +101,8 @@ main {
 h1 {
   margin: 0;
   font-family: var(--serif);
-  font-size: clamp(3rem, 2.0714rem + 3.8095vw, 5.5rem);
+  font-size: min(9.7778vh, (50vw - clamp(1.5rem, 0.5rem + 4.5vw, 5rem)) * 0.2609);
+  font-size: min(9.7778svh, (50vw - clamp(1.5rem, 0.5rem + 4.5vw, 5rem)) * 0.2609);
   font-weight: 400;
   line-height: 1.04;
   letter-spacing: -0.015em;
